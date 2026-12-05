@@ -589,6 +589,38 @@ h1 {
   border: 1px solid #ecb26b;
   padding: 10px;
 }
+.bulk-add-review {
+  width: min(680px, 90vw);
+}
+.bulk-add-candidates {
+  max-height: min(45vh, 26rem);
+  margin-block: 12px;
+  overflow: auto;
+  border-block: 1px solid #3a484e;
+}
+.bulk-add-candidates li {
+  margin: 0;
+}
+.bulk-add-candidates li + li {
+  border-top: 1px solid #3a484e;
+}
+.bulk-add-candidates label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 4px;
+}
+.bulk-add-candidates input[type="checkbox"] {
+  margin-top: 4px;
+  accent-color: var(--color-accent);
+}
+.bulk-add-candidates code {
+  display: block;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .backup-content {
   padding: 24px;
   max-width: 850px;

@@ -63,7 +63,9 @@ pub fn app_get_status() -> AppStatus {
 }
 
 // Keep local SQLite/OS diagnostics out of the frontend response.
-fn public_error(mut error: crate::storage::StorageError) -> crate::storage::StorageError {
+pub(crate) fn public_error(
+    mut error: crate::storage::StorageError,
+) -> crate::storage::StorageError {
     use crate::storage::ErrorCode;
     if !matches!(
         error.code,

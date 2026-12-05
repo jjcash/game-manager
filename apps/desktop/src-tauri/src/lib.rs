@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub mod artwork;
+mod bulk_add;
 mod commands;
 #[cfg(feature = "benchmarks")]
 pub mod jobs;
@@ -140,6 +141,7 @@ pub fn run() {
     startup_mark("run-entry");
     let builder = tauri::Builder::default().setup(|app| {
         app.manage(maintenance_commands::MaintenanceState::default());
+        app.manage(bulk_add::BulkAddState::default());
         #[cfg(feature = "benchmarks")]
         startup_mark("setup-entry");
         // A separate profiling mode brackets the otherwise Tauri-owned window
@@ -313,6 +315,9 @@ pub fn run() {
         commands::manual_get,
         commands::manual_create,
         commands::manual_mutate,
+        bulk_add::bulk_add_prepare,
+        bulk_add::bulk_add_confirm,
+        bulk_add::bulk_add_cancel,
         launch::standalone_launch,
         maintenance_commands::backup_get_status,
         maintenance_commands::backup_create,
@@ -337,6 +342,9 @@ pub fn run() {
         commands::manual_get,
         commands::manual_create,
         commands::manual_mutate,
+        bulk_add::bulk_add_prepare,
+        bulk_add::bulk_add_confirm,
+        bulk_add::bulk_add_cancel,
         launch::standalone_launch,
         maintenance_commands::backup_get_status,
         maintenance_commands::backup_create,

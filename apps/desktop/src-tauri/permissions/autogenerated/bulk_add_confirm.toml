@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-bulk-add-confirm"
+description = "Enables the bulk_add_confirm command without any pre-configured scope."
+commands.allow = ["bulk_add_confirm"]
+
+[[permission]]
+identifier = "deny-bulk-add-confirm"
+description = "Denies the bulk_add_confirm command without any pre-configured scope."
+commands.deny = ["bulk_add_confirm"]

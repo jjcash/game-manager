@@ -5,6 +5,8 @@ use super::{Database, ErrorCode, Result, StorageError};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqliteConnection};
 
+pub(crate) mod bulk;
+
 const MAX_RELATED: i64 = 100;
 fn invalid(message: &str) -> StorageError {
     StorageError::new(ErrorCode::InvalidRequest, "manual_library", message)
@@ -372,6 +374,25 @@ async fn installation(
     }
     Ok(())
 }
+async fn create_record(
+    c: &mut SqliteConnection,
+    request: &CreateRequest,
+    value: &Metadata,
+) -> Result<String> {
+    let game = id(c).await?;
+    let time = now(c).await?;
+    sqlx::query("INSERT INTO games(id,title,sort_title,created_at_ms,updated_at_ms,origin) VALUES (?,?,?,?,?,'manual')").bind(&game).bind(&value.title).bind(value.title.to_lowercase()).bind(time).bind(time).execute(&mut *c).await?;
+    metadata(c, &game, value).await?;
+    entry(c, &game, &request.source_name).await?;
+    if let Some(i) = &request.installation {
+        let eid: String = sqlx::query_scalar("SELECT id FROM library_entries WHERE game_id=?")
+            .bind(&game)
+            .fetch_one(&mut *c)
+            .await?;
+        installation(c, &game, &eid, None, i).await?;
+    }
+    Ok(game)
+}
 impl Database {
     pub async fn manual_details(&self, game: &str) -> Result<Details> {
         text(game, 128, true)?;
@@ -440,18 +461,7 @@ impl Database {
         }
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         application(&mut tx).await?;
-        let game = id(&mut tx).await?;
-        let time = now(&mut tx).await?;
-        sqlx::query("INSERT INTO games(id,title,sort_title,created_at_ms,updated_at_ms,origin) VALUES (?,?,?,?,?,'manual')").bind(&game).bind(&value.title).bind(value.title.to_lowercase()).bind(time).bind(time).execute(&mut *tx).await?;
-        metadata(&mut tx, &game, &value).await?;
-        entry(&mut tx, &game, &request.source_name).await?;
-        if let Some(i) = &request.installation {
-            let eid: String = sqlx::query_scalar("SELECT id FROM library_entries WHERE game_id=?")
-                .bind(&game)
-                .fetch_one(&mut *tx)
-                .await?;
-            installation(&mut tx, &game, &eid, None, i).await?;
-        }
+        let game = create_record(&mut tx, request, &value).await?;
         tx.commit().await?;
         Ok(game)
     }

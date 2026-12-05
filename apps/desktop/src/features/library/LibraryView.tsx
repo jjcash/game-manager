@@ -35,6 +35,7 @@ import {
 import { pageGate } from "./requestGate";
 import { Thumbnail } from "./Thumbnail";
 import { ManualEditor } from "./ManualEditor";
+import { BulkAdd } from "./BulkAdd";
 import { artworkQueue } from "./artwork";
 import { useLibraryUI } from "./state";
 import { LibraryControls } from "./LibraryControls";
@@ -304,6 +305,11 @@ function Library({
   const error = info.error ?? pages.find((p) => p.error)?.error;
   const busy =
     info.isPending || info.isPlaceholderData || pages.some((p) => p.isFetching);
+  function libraryChanged() {
+    useLibraryUI.getState().reset();
+    virtualizer.scrollToOffset(0);
+    refresh();
+  }
   const table = (
     <div
       ref={gridRef}
@@ -437,6 +443,12 @@ function Library({
         >
           Add game
         </button>
+        <BulkAdd
+          disabled={
+            !info.isSuccess || info.data?.source !== "Local application library"
+          }
+          changed={libraryChanged}
+        />
         <button
           className="check-button"
           disabled={
@@ -456,11 +468,7 @@ function Library({
         <ManualEditor
           gameId={editor.gameId}
           close={() => setEditor(null)}
-          changed={() => {
-            useLibraryUI.getState().reset();
-            virtualizer.scrollToOffset(0);
-            refresh();
-          }}
+          changed={libraryChanged}
         />
       )}
       <LibraryControls sources={info.data?.sources} />
