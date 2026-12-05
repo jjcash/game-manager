@@ -20,6 +20,12 @@ import { pageGate } from "./requestGate";
 import { artworkQueue, type ArtworkResult } from "./artwork";
 import { StrictMode } from "react";
 import { createManual } from "../../ipc/manual";
+import { confirmBulkAdd, prepareBulkAdd } from "../../ipc/bulkAdd";
+vi.mock("../../ipc/bulkAdd", async (original) => ({
+  ...(await original<typeof import("../../ipc/bulkAdd")>()),
+  prepareBulkAdd: vi.fn(),
+  confirmBulkAdd: vi.fn(),
+}));
 vi.mock("../../ipc/manual", async (original) => ({
   ...(await original<typeof import("../../ipc/manual")>()),
   createManual: vi.fn(),
@@ -95,6 +101,49 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("Details View", () => {
+  it("refreshes the existing library query after confirmed executable additions", async () => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    total = 0;
+    vi.mocked(getLibraryInfo).mockImplementation(async () => ({
+      total,
+      libraryTotal: total,
+      source: "Local application library",
+      diagnostics: false,
+      sources: [],
+      queryMs: 0,
+    }));
+    vi.mocked(prepareBulkAdd).mockResolvedValue({
+      token: "preview",
+      candidates: [
+        {
+          id: 0,
+          name: "Game 0",
+          path: "C:\\Games\\game.exe",
+          status: "eligible",
+        },
+      ],
+    });
+    vi.mocked(confirmBulkAdd).mockImplementation(async () => {
+      total = 1;
+      return { created: 1 };
+    });
+    render(<LibraryView />);
+    await screen.findByText(/Your library is empty/);
+    fireEvent.click(screen.getByRole("button", { name: "Add executables" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Game 0/ }));
+    expect(getLibraryInfo).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Add selected games" }));
+    await screen.findByRole("grid");
+    expect(getLibraryInfo).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("grid").getAttribute("aria-rowcount")).toBe("2");
+    expect(confirmBulkAdd).toHaveBeenCalledExactlyOnceWith("preview", [0]);
+  });
+
   it("refreshes counts and bounded pages after manual creation and clears obsolete selection", async () => {
     HTMLDialogElement.prototype.showModal = function () {
       this.open = true;

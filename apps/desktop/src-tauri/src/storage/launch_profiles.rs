@@ -260,7 +260,7 @@ async fn profile(c: &mut SqliteConnection, game: &str, id: &str, revision: i64) 
     }
     Ok(p)
 }
-async fn write(
+pub(super) async fn write(
     c: &mut SqliteConnection,
     id: &str,
     installation: &str,
