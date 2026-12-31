@@ -2,7 +2,7 @@
 
 Revision: reconciled 2026-10-25 against the original [Game Manager Annotations Review](https://chatgpt.com/c/6add59c2-80bc-83ea-a64e-e890c3f606f6) and later user decisions. See [source and decision register](../SOURCE_AND_OPEN_DECISIONS.md).
 
-**Implementation status: not started.** Specifications, interface sketches, SQL examples, and acceptance targets describe intended behavior; they are not existing code or verified results. Later explicit decisions override earlier drafts: installed Windows only, no portable distribution, no Playnite migration requirement, and external trainers first in later Game Tools work.
+**Implementation and verification:** See [Project Status](../PROJECT_STATUS.md) for the current release checklist and evidence.
 
 ## Product Requirements Document — Reconciled v0.2
 
@@ -60,64 +60,49 @@ The application should not require 64 GB of RAM for normal operation. Additional
 
 ## 4. Initial release scope
 
-### P0 — Required for the first usable release
+### P0 — First library release
+
+The first installable Windows MVP is a local library and launcher for games already installed on the user's PC. It can start as a personal preview. Manual single-game entry and bulk add from user-selected local executables are the minimum intake workflows. Storefront and owned-library integrations follow the first library release, and integrated mod management has its own release gates.
 
 **Library management**
 
-- Add, edit, and remove game records.
-- Import games from supported platforms.
-- Display games in a fast, virtualized Details View.
-- Provide a virtualized cover-grid view.
-- Search, filter, and sort library entries.
-- Display game artwork and essential metadata.
-- Support multiple installations of one game, with configurable grouping.
-- Preserve manual metadata overrides.
+- Add, edit, and remove local game records. Removing a record leaves game files in place.
+- Select several local executables and review candidates before confirming any additions. Show the proposed game name and executable path, surface duplicates or ambiguous matches, and let users select or skip individual entries. Repeating an unchanged add preserves existing records and manual overrides.
+- Use a fast virtualized Details View with search, filtering, sorting, essential metadata, and local artwork.
+- Support multiple installations of one game with configurable grouping. Preserve manual metadata overrides.
 
 **Game launching**
 
-- Configure executable paths and launch arguments.
-- Launch games from supported platforms and standalone installations.
-- Support multiple launch configurations.
-- Record local play sessions where reliable process tracking is possible.
+- Configure executable paths and launch arguments, support multiple launch profiles, and explicitly launch standalone games from a selected profile.
 
-**Mod management**
+**Reliability and interface**
 
-- Catalog mods for individual game installations.
-- Import local mod archives and directories.
-- Create, duplicate, rename, and switch mod profiles.
-- Enable and disable managed mods.
-- Detect existing mods without immediately taking ownership.
-- Request explicit approval before adopting existing files into managed storage.
-- Validate deployment paths and conflicts.
-- Provide reversible, manifest-driven deployment.
-- Support game-specific activation rules.
-- Implement a limited initial set of tested game adapters.
+- Maintain a versioned SQLite database with basic library export and import, database backup and restore, and recovery from interrupted supported operations.
+- Provide an installed Windows package with verified install, upgrade, and uninstall behavior. Preserve existing library data during upgrades and explain user-data retention on uninstall.
+- Provide a consistent dark theme, keyboard and mouse navigation, actionable error and recovery states, and a responsive library during bulk intake.
 
-**Reliability**
+**Optional assisted detection**
 
-- Maintain a versioned SQLite database.
-- Support library export and import.
-- Provide database backup and recovery.
-- Preserve deployment operation journals.
-- Recover safely from interrupted supported operations.
+- After bulk add, a user-initiated detector can inspect user-selected folders with read-only, bounded, cancellable work. Candidate discovery stays within the selected folders, never launches an executable, and offers the same preview and confirmation as bulk add.
+- Rescan results flag new and missing candidates for review. Existing metadata edits, grouping, and launch settings remain user-controlled. Rescans never add or remove records silently.
+- The first library release can ship with bulk add while assisted detection is still in development.
 
-**Interface**
+### First mod-enabled release
 
-- Provide one polished dark theme.
-- Support keyboard and mouse navigation.
-- Show operation progress, errors, and recovery actions.
-- Keep the UI responsive during background jobs.
+- Catalog mods for individual game installations and import local mod archives and directories.
+- Create, duplicate, rename, and switch mod profiles. Enable and disable managed mods.
+- Detect existing mods read-only and request explicit approval before adopting files into managed storage.
+- Validate deployment paths and conflicts and provide reversible, manifest-driven deployment.
+- Preserve deployment operation journals and recover safely from interrupted operations, with progress, cancellation where safe, and actionable errors.
+- Support game-specific activation and verify at least one complete mod workflow with tested adapters and documented support limits.
 
-### P1 — Important post-MVP capabilities
+### P1 — Other follow-on capabilities
 
-- Broader storefront imports.
-- Additional modding adapters.
-- Mod repository integrations.
-- Improved dependency and compatibility checking.
-- Link-based mod deployment.
-- Expanded personal notes and game organization.
-- Game activity statistics.
-- Achievement integrations.
+- Storefront and owned-library integrations in the established priority order.
+- Virtualized cover grid and opt-in local session recording where reliable process tracking is possible. Session recording ships with its accepted feature gates.
+- Additional modding adapters and mod repository integrations after the first mod-enabled release.
+- Improved dependency and compatibility checking and link-based mod deployment.
+- Expanded personal notes and game organization, activity statistics, and achievement integrations.
 - Basic controller-friendly fullscreen interface.
 
 ### P2 — Long-term capabilities
@@ -220,7 +205,9 @@ Only an installed Windows distribution is in scope. Portable distribution, porta
 
 Cloud services are optional and must not be required for core library or mod-management functionality.
 
-## 10. Explicitly excluded from the initial MVP
+## 10. Scope exclusions
+
+Integrated mod management and storefront and owned-library integrations follow the first library release. Session recording and the cover grid have their own acceptance gates. The broader product also excludes or defers the following work.
 
 - Full Playnite data migration
 - Android synchronization
@@ -233,21 +220,18 @@ Cloud services are optional and must not be required for core library or mod-man
 - Replacement of RetroArch or RomM
 - Automatic management of files owned by other mod managers
 
-## 11. First usable MVP acceptance workflow
+## 11. First library release acceptance workflow
 
-The first usable MVP is successful when a user can complete the workflow below. This is the combined outcome of roadmap M0–M5; M0 alone is a performance prototype.
+The first usable MVP is successful when a user can complete the following workflow. The [first library release gate](../ROADMAP.md#first-library-release--installed-windows-mvp) sequences this work.
 
-1. Open Game Manager and browse a large library without noticeable progressive slowdown.
-2. Import games from the first supported source.
-3. Find and launch a game.
-4. Open that game's Mods section.
-5. Import a supported mod.
-6. Create or select a mod profile.
-7. Preview, apply, and safely reverse a supported deployment.
-8. Continue browsing the library during noncritical background processing.
-9. Close and reopen the application without unnecessary full-library processing or loss of data.
+1. Install on a supported Windows system and open the virtualized Details View.
+2. Add a single installed game manually, then choose several local executables, review the proposed names and paths, and confirm selected additions.
+3. Repeat the same intake and verify that it neither duplicates entries nor overwrites manual edits. If assisted detection ships, separately verify bounded scans of selected folders, preview before writes, and review of new or missing candidates.
+4. Find an added game by search or filter and launch it using an explicit standalone launch profile.
+5. Browse a representative large library during bulk intake and reopen without unnecessary full-library processing or data loss.
+6. Verify basic library export and import and database backup and restore within their documented data scope. Verify upgrade preserves existing data, and uninstall follows the documented retention behavior.
 
-All destructive or potentially destructive operations must provide explicit safeguards.
+The first mod-enabled release adds a separate end-to-end workflow: import a supported mod, create or select a profile, preview and apply deployment, launch, safely reverse the changes, and recover from interruptions. All destructive or potentially destructive operations require explicit safeguards.
 
 ## 12. Future specification documents
 

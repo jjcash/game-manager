@@ -3,6 +3,7 @@
 pub mod artwork;
 mod bulk_add;
 mod commands;
+mod exchange_commands;
 #[cfg(feature = "benchmarks")]
 pub mod jobs;
 pub mod launch;
@@ -141,6 +142,7 @@ pub fn run() {
     startup_mark("run-entry");
     let builder = tauri::Builder::default().setup(|app| {
         app.manage(maintenance_commands::MaintenanceState::default());
+        app.manage(exchange_commands::ExchangeState::default());
         app.manage(bulk_add::BulkAddState::default());
         #[cfg(feature = "benchmarks")]
         startup_mark("setup-entry");
@@ -326,6 +328,11 @@ pub fn run() {
         maintenance_commands::backup_cancel_restore,
         maintenance_commands::backup_confirm_restore,
         maintenance_commands::backup_restart,
+        exchange_commands::library_exchange_export,
+        exchange_commands::library_exchange_prepare,
+        exchange_commands::library_exchange_page,
+        exchange_commands::library_exchange_confirm,
+        exchange_commands::library_exchange_cancel,
         local_artwork::artwork_choose,
         local_artwork::artwork_clear,
         commands::artwork_get_thumbnail,
@@ -353,6 +360,11 @@ pub fn run() {
         maintenance_commands::backup_cancel_restore,
         maintenance_commands::backup_confirm_restore,
         maintenance_commands::backup_restart,
+        exchange_commands::library_exchange_export,
+        exchange_commands::library_exchange_prepare,
+        exchange_commands::library_exchange_page,
+        exchange_commands::library_exchange_confirm,
+        exchange_commands::library_exchange_cancel,
         local_artwork::artwork_choose,
         local_artwork::artwork_clear,
         commands::artwork_get_thumbnail,

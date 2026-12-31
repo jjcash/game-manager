@@ -26,7 +26,7 @@ fn io(_: std::io::Error) -> StorageError {
         "Local file operation failed. Check permissions, available space and the selected drive. Existing library and recovery files were preserved.",
     )
 }
-fn local_path(path: &Path) -> Result<()> {
+pub(super) fn local_path(path: &Path) -> Result<()> {
     validate_path(path)?;
     #[cfg(windows)]
     {
