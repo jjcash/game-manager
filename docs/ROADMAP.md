@@ -288,9 +288,23 @@ Implement manual/standalone and supported Steam launching, multiple launch profi
 
 Exit: supported launch/session workflows pass; concurrent imports do not block interaction; failures and uncertain tracking are explained.
 
+## First library release — Installed Windows MVP
+
+This gate delivers an offline library for already installed games and can start as a personal preview. It precedes M3–M5 and storefront integrations. The [PRD](specifications/PRD.md#11-first-library-release-acceptance-workflow) defines the release workflows.
+
+- [ ] Verify manual single-game add and bulk add from user-selected executables. Show candidate names and executable paths, recognize duplicates, and commit only confirmed selections. Preserve local edits and grouping on unchanged repeats.
+- [ ] Verify search, filtering, sorting, local artwork, and explicit standalone launching in a dark, keyboard- and mouse-accessible Details View. Check interaction responsiveness while bulk intake runs.
+- [ ] Verify basic library export/import, database backup/restore, and recovery. Verify that upgrades preserve existing data and uninstall follows the documented retention policy. Document the backup scope.
+- [ ] Choose the installer format, signing and update policy, and supported Windows matrix. Package and verify the actual installed workflow.
+- [ ] Validate release-scale performance and resource behavior under the applicable budgets and documented ADR-007 exceptions.
+
+Optional assisted detection can follow bulk add. Users choose which folders to scan and which candidates to add. Scans are read-only, bounded, and cancellable. Rescans flag new and missing installations for review. The user retains control of existing entries and edits. It can ship after the first library release. The cover grid, session recording, and wider background-job features have their own feature acceptance.
+
+Exit: the installed release passes the applicable library, standalone launch, recovery, upgrade, and performance checks.
+
 ## M3 — Universal mod and safety foundation
 
-Implement mod inventory, immutable package store, safe archive inspection, profiles, adapter contracts, conflict planner, preview, original baselines, managed copy executor, interprocess installation lock, durable journal, verification and recovery. Include read-only detection and optional authorized adoption. Catalog unsupported mods without permitting unsafe deployment. Plan launch-time activation separately from copying.
+After the first library release, implement mod inventory, immutable package store, safe archive inspection, profiles, adapter contracts, conflict planner, preview, original baselines, managed copy executor, interprocess installation lock, durable journal, verification and recovery. Include read-only detection and optional authorized adoption. Catalog unsupported mods without permitting unsafe deployment. Plan launch-time activation separately from copying.
 
 Exit: disposable filesystem and fault-injection tests cover replacement, undeploy, profile switching, external edits, missing originals, unavailable drives and crashes at every durability boundary. No mutation of real games during tests.
 
@@ -300,11 +314,11 @@ First candidate set: Half-Life 2 (Source), classic Doom II (WAD/PK3/source ports
 
 Exit: end-to-end import, preview, activation, launch, deactivation and recovery for at least one validated game workflow; explicit support limits. All eight confirmed targets remain in the product plan, with Minecraft, Cyberpunk 2077, Skyrim, Baldur's Gate 3 and Terraria added incrementally. The listed targets do not constitute completed support or a strict implementation order.
 
-## M5 — MVP stabilization and installed release
+## M5 — First mod-enabled release stabilization
 
-Complete Library + Mod Manager acceptance from PRD: polished dark theme, Details View and cover grid, keyboard/mouse support, errors/recovery UI, export/import, consistent database backup/restore, user data retention, installer/upgrade/uninstall and support documentation. Choose one installer format, signing/update policy and Windows support matrix. Portable distribution is excluded.
+Complete the first mod-enabled release from the PRD: actionable mod planning and recovery UI, keyboard and mouse support, supported game documentation, and safe deployment, activation, reversal, and upgrade on the installed Windows package. Re-run the established library, backup/restore, user-data retention and performance regressions with mod work enabled.
 
-Exit: measured performance gates, data safety/recovery tests and supported workflow checks pass. Do not delay the MVP until all storefronts and eight ecosystems are fully integrated.
+Exit: measured performance, data safety, fault recovery, and at least one validated end-to-end game workflow pass. Additional mod ecosystems ship in later increments.
 
 ## Subsequent library integrations — exact product priority
 

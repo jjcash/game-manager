@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-library-exchange-confirm"
+description = "Enables the library_exchange_confirm command without any pre-configured scope."
+commands.allow = ["library_exchange_confirm"]
+
+[[permission]]
+identifier = "deny-library-exchange-confirm"
+description = "Denies the library_exchange_confirm command without any pre-configured scope."
+commands.deny = ["library_exchange_confirm"]

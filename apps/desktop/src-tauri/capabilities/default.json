@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Local main window; narrow read-only application and library status/page commands",
+  "description": "Local main window application and library commands",
   "windows": ["main"],
   "permissions": [
     "allow-app-get-status",
@@ -24,6 +24,11 @@
     "allow-backup-cancel-restore",
     "allow-backup-confirm-restore",
     "allow-backup-restart",
+    "allow-library-exchange-export",
+    "allow-library-exchange-prepare",
+    "allow-library-exchange-page",
+    "allow-library-exchange-confirm",
+    "allow-library-exchange-cancel",
     "allow-artwork-choose",
     "allow-artwork-clear",
     "allow-artwork-get-thumbnail",

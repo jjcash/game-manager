@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqliteConnection};
 
 pub(crate) mod bulk;
+pub(crate) mod exchange;
 
 const MAX_RELATED: i64 = 100;
 fn invalid(message: &str) -> StorageError {
@@ -280,7 +281,7 @@ async fn own_group(c: &mut SqliteConnection, game: &str, group: &str) -> Result<
     }
     Ok(())
 }
-async fn entry(c: &mut SqliteConnection, game: &str, source: &str) -> Result<()> {
+async fn entry(c: &mut SqliteConnection, game: &str, source: &str) -> Result<String> {
     let name = text(source, 80, true)?;
     let existing: Option<String> = sqlx::query_scalar("SELECT id FROM library_sources WHERE source_type='manual' AND display_name=? ORDER BY id LIMIT 1").bind(&name).fetch_optional(&mut *c).await?;
     let source_id = if let Some(s) = existing {
@@ -305,13 +306,13 @@ async fn entry(c: &mut SqliteConnection, game: &str, source: &str) -> Result<()>
     let eid = id(c).await?;
     let time = now(c).await?;
     sqlx::query("INSERT INTO library_entries(id,game_id,source_id,added_at_ms) VALUES (?,?,?,?)")
-        .bind(eid)
+        .bind(&eid)
         .bind(game)
         .bind(source_id)
         .bind(time)
         .execute(c)
         .await?;
-    Ok(())
+    Ok(eid)
 }
 async fn own_entry(c: &mut SqliteConnection, game: &str, eid: &str) -> Result<()> {
     text(eid, 128, true)?;
@@ -344,7 +345,7 @@ async fn installation(
     eid: &str,
     iid: Option<&str>,
     value: &InstallationInput,
-) -> Result<()> {
+) -> Result<String> {
     if let Some(iid) = iid {
         text(iid, 128, true)?;
     }
@@ -368,11 +369,16 @@ async fn installation(
         if result.rows_affected() == 0 {
             return Err(missing());
         }
-    } else {
-        let iid = id(c).await?;
-        sqlx::query("INSERT INTO game_installations(id,entry_id,root_path_ref,platform,version,detection_state,state_origin) VALUES (?,?,?,?,?,?,'user')").bind(iid).bind(eid).bind(v.root_path_ref).bind(v.platform).bind(v.version).bind(v.detection_state).execute(c).await?;
+        return Ok(iid.to_owned());
     }
-    Ok(())
+    let iid = id(c).await?;
+    sqlx::query("INSERT INTO game_installations(id,entry_id,root_path_ref,platform,version,detection_state,state_origin) VALUES (?,?,?,?,?,?,'user')").bind(&iid).bind(eid).bind(v.root_path_ref).bind(v.platform).bind(v.version).bind(v.detection_state).execute(c).await?;
+    Ok(iid)
+}
+async fn insert_game(c: &mut SqliteConnection, game: &str, value: &Metadata) -> Result<()> {
+    let time = now(c).await?;
+    sqlx::query("INSERT INTO games(id,title,sort_title,created_at_ms,updated_at_ms,origin) VALUES (?,?,?,?,?,'manual')").bind(game).bind(&value.title).bind(value.title.to_lowercase()).bind(time).bind(time).execute(&mut *c).await?;
+    metadata(c, game, value).await
 }
 async fn create_record(
     c: &mut SqliteConnection,
@@ -380,76 +386,72 @@ async fn create_record(
     value: &Metadata,
 ) -> Result<String> {
     let game = id(c).await?;
-    let time = now(c).await?;
-    sqlx::query("INSERT INTO games(id,title,sort_title,created_at_ms,updated_at_ms,origin) VALUES (?,?,?,?,?,'manual')").bind(&game).bind(&value.title).bind(value.title.to_lowercase()).bind(time).bind(time).execute(&mut *c).await?;
-    metadata(c, &game, value).await?;
-    entry(c, &game, &request.source_name).await?;
+    insert_game(c, &game, value).await?;
+    let eid = entry(c, &game, &request.source_name).await?;
     if let Some(i) = &request.installation {
-        let eid: String = sqlx::query_scalar("SELECT id FROM library_entries WHERE game_id=?")
-            .bind(&game)
-            .fetch_one(&mut *c)
-            .await?;
         installation(c, &game, &eid, None, i).await?;
     }
     Ok(game)
+}
+async fn details(c: &mut SqliteConnection, game: &str) -> Result<Details> {
+    let (revision, origin): (i64, String) =
+        sqlx::query_as("SELECT revision,origin FROM games WHERE id=?")
+            .bind(game)
+            .fetch_optional(&mut *c)
+            .await?
+            .ok_or_else(missing)?;
+    bounded(&mut *c, game).await?;
+    let metadata =
+        sqlx::query_as("SELECT title,release_date,genre,developer,favorite FROM games WHERE id=?")
+            .bind(game)
+            .fetch_one(&mut *c)
+            .await?;
+    let overridden_fields = sqlx::query_scalar(
+        "SELECT field FROM game_field_overrides WHERE game_id=? ORDER BY field LIMIT 5",
+    )
+    .bind(game)
+    .fetch_all(&mut *c)
+    .await?;
+    let entries = sqlx::query_as("SELECT e.id,e.source_id,s.display_name AS source_name,s.source_type,e.completion_status FROM library_entries e JOIN library_sources s ON s.id=e.source_id WHERE game_id=? ORDER BY e.added_at_ms,e.id LIMIT 100").bind(game).fetch_all(&mut *c).await?;
+    let installations = sqlx::query_as("SELECT i.*,m.group_id FROM game_installations i JOIN library_entries e ON e.id=i.entry_id LEFT JOIN installation_group_members m ON m.installation_id=i.id WHERE e.game_id=? ORDER BY i.id LIMIT 100").bind(game).fetch_all(&mut *c).await?;
+    let groups = sqlx::query_as(
+        "SELECT id,display_name FROM installation_groups WHERE game_id=? ORDER BY id LIMIT 100",
+    )
+    .bind(game)
+    .fetch_all(&mut *c)
+    .await?;
+    let profiles = super::launch_profiles::list(&mut *c, game).await?;
+    let default_profile_id =
+        sqlx::query_scalar("SELECT profile_id FROM game_launch_defaults WHERE game_id=?")
+            .bind(game)
+            .fetch_optional(&mut *c)
+            .await?;
+    let artwork_asset_id = sqlx::query_scalar("SELECT asset_id FROM game_artwork WHERE game_id=?")
+        .bind(game)
+        .fetch_optional(&mut *c)
+        .await?;
+    Ok(Details {
+        id: game.into(),
+        revision,
+        origin,
+        metadata,
+        overridden_fields,
+        entries,
+        installations,
+        groups,
+        profiles,
+        default_profile_id,
+        artwork_asset_id,
+    })
 }
 impl Database {
     pub async fn manual_details(&self, game: &str) -> Result<Details> {
         text(game, 128, true)?;
         let mut tx = self.pool.begin().await?;
         application(&mut tx).await?;
-        let (revision, origin): (i64, String) =
-            sqlx::query_as("SELECT revision,origin FROM games WHERE id=?")
-                .bind(game)
-                .fetch_optional(&mut *tx)
-                .await?
-                .ok_or_else(missing)?;
-        bounded(&mut tx, game).await?;
-        let metadata = sqlx::query_as(
-            "SELECT title,release_date,genre,developer,favorite FROM games WHERE id=?",
-        )
-        .bind(game)
-        .fetch_one(&mut *tx)
-        .await?;
-        let overridden_fields = sqlx::query_scalar(
-            "SELECT field FROM game_field_overrides WHERE game_id=? ORDER BY field LIMIT 5",
-        )
-        .bind(game)
-        .fetch_all(&mut *tx)
-        .await?;
-        let entries = sqlx::query_as("SELECT e.id,e.source_id,s.display_name AS source_name,s.source_type,e.completion_status FROM library_entries e JOIN library_sources s ON s.id=e.source_id WHERE game_id=? ORDER BY e.added_at_ms,e.id LIMIT 100").bind(game).fetch_all(&mut *tx).await?;
-        let installations = sqlx::query_as("SELECT i.*,m.group_id FROM game_installations i JOIN library_entries e ON e.id=i.entry_id LEFT JOIN installation_group_members m ON m.installation_id=i.id WHERE e.game_id=? ORDER BY i.id LIMIT 100").bind(game).fetch_all(&mut *tx).await?;
-        let groups = sqlx::query_as(
-            "SELECT id,display_name FROM installation_groups WHERE game_id=? ORDER BY id LIMIT 100",
-        )
-        .bind(game)
-        .fetch_all(&mut *tx)
-        .await?;
-        let profiles = super::launch_profiles::list(&mut tx, game).await?;
-        let default_profile_id =
-            sqlx::query_scalar("SELECT profile_id FROM game_launch_defaults WHERE game_id=?")
-                .bind(game)
-                .fetch_optional(&mut *tx)
-                .await?;
-        let artwork_asset_id =
-            sqlx::query_scalar("SELECT asset_id FROM game_artwork WHERE game_id=?")
-                .bind(game)
-                .fetch_optional(&mut *tx)
-                .await?;
+        let details = details(&mut tx, game).await?;
         tx.commit().await?;
-        Ok(Details {
-            id: game.into(),
-            revision,
-            origin,
-            metadata,
-            overridden_fields,
-            entries,
-            installations,
-            groups,
-            profiles,
-            default_profile_id,
-            artwork_asset_id,
-        })
+        Ok(details)
     }
     pub async fn manual_create(&self, request: &CreateRequest) -> Result<String> {
         // Refuse a read-only benchmark before attempting to reserve a writer.
@@ -552,7 +554,9 @@ impl Database {
                     .await?;
             }
             Action::Metadata { metadata: value } => metadata(&mut tx, game, value).await?,
-            Action::AddEntry { source_name } => entry(&mut tx, game, source_name).await?,
+            Action::AddEntry { source_name } => {
+                entry(&mut tx, game, source_name).await?;
+            }
             Action::UpdateEntry {
                 entry_id,
                 completion_status,
@@ -596,7 +600,9 @@ impl Database {
                 entry_id,
                 installation_id,
                 installation: value,
-            } => installation(&mut tx, game, entry_id, installation_id.as_deref(), value).await?,
+            } => {
+                installation(&mut tx, game, entry_id, installation_id.as_deref(), value).await?;
+            }
             Action::RemoveInstallation { installation_id } => {
                 text(installation_id, 128, true)?;
                 let eid: String = sqlx::query_scalar("SELECT i.entry_id FROM game_installations i JOIN library_entries e ON e.id=i.entry_id WHERE i.id=? AND e.game_id=?").bind(installation_id).bind(game).fetch_optional(&mut *tx).await?.ok_or_else(missing)?;
