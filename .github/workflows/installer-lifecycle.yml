@@ -1,0 +1,61 @@
+name: Windows installer lifecycle
+
+on:
+  pull_request:
+    branches: [main, feat/mvp-library-exchange]
+    paths:
+      - ".github/workflows/installer-lifecycle.yml"
+      - ".github/scripts/*InstallerLifecycle*"
+      - ".github/scripts/installer-lifecycle-fixture.py"
+      - "apps/desktop/package.json"
+      - "apps/desktop/src-tauri/tauri*.conf.json"
+      - "apps/desktop/src-tauri/windows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-lifecycle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  synthetic-lifecycle:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RUSTUP_TOOLCHAIN: 1.99.1-x86_64-pc-windows-msvc
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.12.1"
+          package-manager-cache: false
+
+      - name: Install pinned frontend dependencies
+        working-directory: apps/desktop
+        run: |
+          npm install --global (node -p "require('./package.json').packageManager")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm install --frozen-lockfile
+
+      - name: Set up Rust
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+
+      - name: Check the installer configuration and workflow formatting
+        working-directory: apps/desktop
+        run: |
+          pnpm test:installer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec prettier --check ../../.github/workflows/installer-lifecycle.yml
+
+      - name: Verify both package versions with a synthetic library
+        run: ./.github/scripts/Invoke-InstallerLifecycle.ps1
