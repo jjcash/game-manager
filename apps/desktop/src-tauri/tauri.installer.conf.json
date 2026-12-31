@@ -1,0 +1,21 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "useLocalToolsDir": true,
+    "resources": {
+      "windows/licenses/LICENSE-MIT": "licenses/Tauri-MIT.txt",
+      "windows/licenses/LICENSE-APACHE-2.0": "licenses/Tauri-Apache-2.0.txt"
+    },
+    "windows": {
+      "allowDowngrades": false,
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "template": "windows/installer.nsi"
+      }
+    }
+  }
+}

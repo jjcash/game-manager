@@ -14,6 +14,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build --no-bundle -- --locked",
+    "desktop:package:windows-dev": "tauri build --config src-tauri/tauri.installer.conf.json --target x86_64-pc-windows-msvc --bundles nsis --no-sign -- --locked",
+    "test:installer": "node --test src-tauri/windows/installer.test.mjs",
     "format": "prettier --write . && cargo fmt --manifest-path src-tauri/Cargo.toml",
     "format:check": "prettier --check . && cargo fmt --manifest-path src-tauri/Cargo.toml --check",
     "lint": "eslint . --max-warnings 0",
