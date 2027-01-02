@@ -6,6 +6,7 @@ import { Icon } from "./components/Icon";
 import "./App.css";
 import { LibraryView } from "./features/library/LibraryView";
 import { BackupPanel } from "./features/backup/BackupPanel";
+import { LibraryExchange } from "./features/backup/LibraryExchange";
 
 const sections = {
   Library: {
@@ -84,7 +85,10 @@ export default function App() {
         {activeSection === "Library" ? (
           <LibraryView />
         ) : activeSection === "Settings" ? (
-          <BackupPanel />
+          <>
+            <LibraryExchange />
+            <BackupPanel />
+          </>
         ) : (
           <section
             className="placeholder-panel"

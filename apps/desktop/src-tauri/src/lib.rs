@@ -3,6 +3,7 @@
 pub mod artwork;
 mod bulk_add;
 mod commands;
+mod exchange_commands;
 #[cfg(feature = "benchmarks")]
 pub mod jobs;
 pub mod launch;
@@ -102,8 +103,48 @@ pub(crate) fn startup_flush() {
 }
 
 #[derive(Default)]
+struct DatabaseStartup {
+    result: tokio::sync::OnceCell<storage::Result<storage::Database>>,
+    completed: tokio::sync::Notify,
+    library_info_waiter: tokio::sync::Mutex<()>,
+}
+
+impl DatabaseStartup {
+    fn get(&self) -> Option<&storage::Result<storage::Database>> {
+        self.result.get()
+    }
+
+    fn publish(&self, result: storage::Result<storage::Database>) {
+        if self.result.set(result).is_ok() {
+            self.completed.notify_waiters();
+        }
+    }
+
+    fn pending_error() -> storage::StorageError {
+        storage::StorageError::new(
+            storage::ErrorCode::NotReady,
+            "startup",
+            "Database initialization is still running",
+        )
+    }
+
+    async fn wait_for_library_info(&self) -> storage::Result<()> {
+        // Register before checking the cell so publication cannot be missed.
+        let completed = self.completed.notified();
+        if self.get().is_none() {
+            let _waiter = self
+                .library_info_waiter
+                .try_lock()
+                .map_err(|_| Self::pending_error())?;
+            completed.await;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
 pub struct DatabaseState {
-    database: Arc<tokio::sync::OnceCell<storage::Result<storage::Database>>>,
+    database: Arc<DatabaseStartup>,
     source: String,
     synthetic_jobs: bool,
     artwork_workers: u8,
@@ -116,13 +157,7 @@ impl DatabaseState {
         let db = self
             .database
             .get()
-            .ok_or_else(|| {
-                storage::StorageError::new(
-                    storage::ErrorCode::NotReady,
-                    "startup",
-                    "Database initialization is still running",
-                )
-            })?
+            .ok_or_else(DatabaseStartup::pending_error)?
             .as_ref()
             .map_err(Clone::clone)?;
         if db.is_stopping() {
@@ -141,6 +176,7 @@ pub fn run() {
     startup_mark("run-entry");
     let builder = tauri::Builder::default().setup(|app| {
         app.manage(maintenance_commands::MaintenanceState::default());
+        app.manage(exchange_commands::ExchangeState::default());
         app.manage(bulk_add::BulkAddState::default());
         #[cfg(feature = "benchmarks")]
         startup_mark("setup-entry");
@@ -258,7 +294,7 @@ pub fn run() {
                     }
                     Err(error) => Err(error),
                 };
-                let _ = ready.set(result);
+                ready.publish(result);
                 #[cfg(feature = "benchmarks")]
                 startup_mark("backend-published");
                 return;
@@ -296,7 +332,7 @@ pub fn run() {
                         .unwrap_or_else(|_| "database initialization failed".into())
                 );
             }
-            let _ = ready.set(result);
+            ready.publish(result);
             #[cfg(feature = "benchmarks")]
             startup_mark("backend-published");
         });
@@ -326,6 +362,11 @@ pub fn run() {
         maintenance_commands::backup_cancel_restore,
         maintenance_commands::backup_confirm_restore,
         maintenance_commands::backup_restart,
+        exchange_commands::library_exchange_export,
+        exchange_commands::library_exchange_prepare,
+        exchange_commands::library_exchange_page,
+        exchange_commands::library_exchange_confirm,
+        exchange_commands::library_exchange_cancel,
         local_artwork::artwork_choose,
         local_artwork::artwork_clear,
         commands::artwork_get_thumbnail,
@@ -353,6 +394,11 @@ pub fn run() {
         maintenance_commands::backup_cancel_restore,
         maintenance_commands::backup_confirm_restore,
         maintenance_commands::backup_restart,
+        exchange_commands::library_exchange_export,
+        exchange_commands::library_exchange_prepare,
+        exchange_commands::library_exchange_page,
+        exchange_commands::library_exchange_confirm,
+        exchange_commands::library_exchange_cancel,
         local_artwork::artwork_choose,
         local_artwork::artwork_clear,
         commands::artwork_get_thumbnail,
@@ -467,6 +513,64 @@ mod tests {
         assert!(json["epochMs"].as_f64().unwrap() > 0.0);
     }
 
+    #[tokio::test]
+    async fn library_info_waiter_wakes_after_startup_publishes_failure() {
+        use std::{
+            future::{Future, poll_fn},
+            task::Poll,
+        };
+
+        let state = DatabaseState::default();
+        let mut waiting = std::pin::pin!(state.database.wait_for_library_info());
+        poll_fn(|cx| {
+            assert!(waiting.as_mut().poll(cx).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+
+        assert_eq!(
+            state
+                .database
+                .wait_for_library_info()
+                .await
+                .unwrap_err()
+                .code,
+            storage::ErrorCode::NotReady
+        );
+        state.database.publish(Err(storage::StorageError::new(
+            storage::ErrorCode::Migration,
+            "migrate",
+            "failed",
+        )));
+        tokio::time::timeout(std::time::Duration::from_secs(1), waiting)
+            .await
+            .expect("startup publication wakes the admitted request")
+            .unwrap();
+        state.database.wait_for_library_info().await.unwrap();
+        assert_eq!(
+            state.ready().unwrap_err().code,
+            storage::ErrorCode::Migration
+        );
+    }
+
+    #[tokio::test]
+    async fn canceling_library_info_wait_releases_startup_admission() {
+        use std::{
+            future::{Future, poll_fn},
+            task::Poll,
+        };
+
+        let startup = DatabaseStartup::default();
+        for _ in 0..2 {
+            let mut waiting = std::pin::pin!(startup.wait_for_library_info());
+            poll_fn(|cx| {
+                assert!(waiting.as_mut().poll(cx).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+        }
+    }
+
     #[test]
     fn database_startup_exposes_pending_and_persistent_failure_states() {
         let state = DatabaseState::default();
@@ -474,14 +578,11 @@ mod tests {
             state.ready().unwrap_err().code,
             storage::ErrorCode::NotReady
         );
-        state
-            .database
-            .set(Err(storage::StorageError::new(
-                storage::ErrorCode::Migration,
-                "migrate",
-                "failed",
-            )))
-            .unwrap();
+        state.database.publish(Err(storage::StorageError::new(
+            storage::ErrorCode::Migration,
+            "migrate",
+            "failed",
+        )));
         assert_eq!(
             state.ready().unwrap_err().code,
             storage::ErrorCode::Migration

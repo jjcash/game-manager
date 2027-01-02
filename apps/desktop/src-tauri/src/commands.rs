@@ -157,8 +157,9 @@ pub async fn library_get_info(
 ) -> crate::storage::Result<LibraryInfo> {
     #[cfg(feature = "benchmarks")]
     crate::startup_mark("metadata-request-entry");
-    let _foreground = budget.enter();
     let result = async {
+        state.database.wait_for_library_info().await?;
+        let _foreground = budget.enter();
         let criteria = criteria.unwrap_or_default();
         let start = std::time::Instant::now();
         let (total, pool_wait_ms) = state.ready()?.query_count_timed(&criteria).await?;

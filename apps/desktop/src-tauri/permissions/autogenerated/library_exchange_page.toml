@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-library-exchange-page"
+description = "Enables the library_exchange_page command without any pre-configured scope."
+commands.allow = ["library_exchange_page"]
+
+[[permission]]
+identifier = "deny-library-exchange-page"
+description = "Denies the library_exchange_page command without any pre-configured scope."
+commands.deny = ["library_exchange_page"]

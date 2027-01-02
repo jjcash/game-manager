@@ -27,6 +27,13 @@ impl MaintenanceState {
         self.cancel.store(true, Ordering::SeqCst);
         self.session.lock().await
     }
+    pub(crate) fn admit_exchange(&self) -> storage::Result<tokio::sync::MutexGuard<'_, Session>> {
+        let session = self.admit()?;
+        if session.candidate.is_some() {
+            return Err(busy());
+        }
+        Ok(session)
+    }
     fn admit(&self) -> storage::Result<tokio::sync::MutexGuard<'_, Session>> {
         let session = self.session.try_lock().map_err(|_| busy())?;
         if self.closing.load(Ordering::SeqCst) {
@@ -113,7 +120,7 @@ pub async fn backup_create(
     let db = state.ready().map_err(public)?;
     db.maintenance_path()?;
     maintenance.cancel.store(false, Ordering::SeqCst);
-    let Some(path) = choose(&window, true).await? else {
+    let Some(path) = choose(&window, true, FilePurpose::Backup).await? else {
         return Ok(None);
     };
     maintenance::create_backup(db, &path, &maintenance.cancel)
@@ -137,7 +144,7 @@ pub async fn backup_select_restore(
     }
     let db = state.ready().map_err(public)?;
     db.maintenance_path()?;
-    let Some(path) = choose(&window, false).await? else {
+    let Some(path) = choose(&window, false, FilePurpose::Backup).await? else {
         return Ok(None);
     };
     let candidate = maintenance::stage_restore(db, &path)
@@ -200,9 +207,16 @@ pub fn backup_restart(
     app.restart();
 }
 
-async fn choose(
+#[derive(Clone, Copy)]
+pub(crate) enum FilePurpose {
+    Backup,
+    Exchange,
+}
+
+pub(crate) async fn choose(
     window: &tauri::WebviewWindow,
     save: bool,
+    purpose: FilePurpose,
 ) -> storage::Result<Option<std::path::PathBuf>> {
     #[cfg(windows)]
     {
@@ -210,46 +224,60 @@ async fn choose(
             .hwnd()
             .map_err(|_| public(StorageError::new(ErrorCode::Io, "dialog", "owner")))?
             .0 as usize;
-        tokio::task::spawn_blocking(move || native_dialog(owner, save))
+        tokio::task::spawn_blocking(move || native_dialog(owner, save, purpose))
             .await
             .map_err(|_| busy())?
     }
     #[cfg(not(windows))]
     {
-        let _ = (window, save);
+        let _ = (window, save, purpose);
         Err(StorageError::new(
             ErrorCode::InvalidRequest,
             "library_maintenance",
-            "Native backup dialogs require Windows.",
+            "Native library file dialogs require Windows.",
         ))
     }
 }
 
 #[cfg(windows)]
-fn native_dialog(owner: usize, save: bool) -> storage::Result<Option<std::path::PathBuf>> {
+fn native_dialog(
+    owner: usize,
+    save: bool,
+    purpose: FilePurpose,
+) -> storage::Result<Option<std::path::PathBuf>> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::UI::Controls::Dialogs::*;
+    let (basename, filter, extension, title) = match purpose {
+        FilePurpose::Backup => (
+            "game-manager-backup.sqlite3",
+            "SQLite library backup\0*.sqlite3\0All files\0*.*\0\0",
+            "sqlite3\0",
+            if save {
+                "Create library backup — choose a new filename"
+            } else {
+                "Select library backup to validate"
+            },
+        ),
+        FilePurpose::Exchange => (
+            "game-manager-library.json",
+            "Game Manager library JSON\0*.json\0\0",
+            "json\0",
+            if save {
+                "Export manual library — choose a new filename"
+            } else {
+                "Choose library file to review"
+            },
+        ),
+    };
     let mut filename = vec![0u16; 32768];
     if save {
-        for (a, b) in filename
-            .iter_mut()
-            .zip("game-manager-backup.sqlite3".encode_utf16())
-        {
+        for (a, b) in filename.iter_mut().zip(basename.encode_utf16()) {
             *a = b;
         }
     }
-    let filter: Vec<u16> = "SQLite library backup\0*.sqlite3\0All files\0*.*\0\0"
-        .encode_utf16()
-        .collect();
-    let title: Vec<u16> = (if save {
-        "Create library backup — choose a new filename"
-    } else {
-        "Select library backup to validate"
-    })
-    .encode_utf16()
-    .chain(Some(0))
-    .collect();
-    let extension: Vec<u16> = "sqlite3\0".encode_utf16().collect();
+    let filter: Vec<u16> = filter.encode_utf16().collect();
+    let title: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+    let extension: Vec<u16> = extension.encode_utf16().collect();
     // SAFETY: all buffers live across the synchronous native call; lengths are in
     // WCHARs; no callbacks/hooks; the parent HWND belongs to this Tauri window.
     let mut options: OPENFILENAMEW = unsafe { std::mem::zeroed() };

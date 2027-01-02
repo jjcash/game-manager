@@ -1,5 +1,32 @@
 # Project Status
 
+## First installable Windows library release
+
+The [first library release gate](ROADMAP.md#first-library-release--installed-windows-mvp)
+covers an offline Windows library for already installed games. The
+[PRD workflow](specifications/PRD.md#11-first-library-release-acceptance-workflow)
+governs release acceptance.
+
+- [x] Manual library editing, groups, standalone launch profiles, local
+  artwork, and database backup/restore are implemented on main. Historical
+  reports below retain their original verification scope.
+- [x] Reviewed multi-executable bulk add merged through
+  [PR #28](https://github.com/jjcash/game-manager/pull/28). The release
+  workflow still requires integrated installed-package and scale testing.
+- [ ] Review and accept manual library exchange. The feature branch implements
+  the [version 1 exchange](development/LIBRARY_EXCHANGE.md). Require local
+  Windows and hosted quality evidence for the candidate before acceptance.
+- [ ] Establish and verify the installer, signing and update policy, supported
+  Windows matrix, and user-data retention through installation, upgrade,
+  uninstall and reinstall.
+- [ ] Run representative 15,000/25,000-game release acceptance, including
+  responsiveness during intake and recovery. Preserve accepted ADR-007
+  exceptions and open measurements.
+
+Assisted detection, the cover grid, session recording, storefront integrations,
+Playnite migration and mod management are outside this release gate. Entries
+below describe their original task-time status.
+
 **M2.1.1 artwork subscription test reliability — 2026-11-08:** Local correction on `fix/artwork-subscription-test-race` from clean merged `c0eb292`, tree `0990b659fb284fc732b9a0c7dc99d424808366d5`; main/origin/main/live main agreed. The [investigation and verification report](development/M2.1.1_ARTWORK_SUBSCRIPTION_TEST_RELIABILITY.md) records the confirmed test readiness assumption: preview DOM availability does not guarantee completion of the passive subscription effect. All six `observeArtwork()` consumers now wait for exact registration counts before driving captured callbacks. Production behavior, 41 behavior assertions, 20 callback-driving calls, accessibility wording/announcements and separate unsubscribe tests are preserved. Corrected focused tests passed initially and in 20 repeated runs (9/9 each); the full suite passed initially and in five repeated runs (90/90 across 18 files each), with unchanged worker settings. TypeScript, warnings-denied ESLint, Prettier/rustfmt and diff checks passed. No native revalidation or final native acceptance is claimed for this frontend-test-only candidate. Historical failed CI and native records remain unchanged; successful repetitions do not prove the historical failure cannot recur. Exact candidate identity and inventory are retained externally as described in the report. Changes remain local, uncommitted and ready for independent review; no push, PR or M2.2 work. Earlier task-time status follows unchanged.
 
 **ADR-012 accepted — 2026-11-08:** Documentation-only acceptance from merged M2.1 commit 7e3ef53e7d90091c952b4973b9ce24f0018f8cc8, tree 9d263a3efd41f820d4196fbc9bf48ae2096c9099. [PR #25](https://github.com/jjcash/game-manager/pull/25) is merged; its required [Windows quality check](https://github.com/jjcash/game-manager/actions/runs/41861512904/job/126684258475) passed on an identical tree. The separate post-merge [run](https://github.com/jjcash/game-manager/actions/runs/41867369668) failed at `ManualArtwork.test.tsx:180` with `TypeError: listeners[0] is not a function`; subsequent native steps were skipped. This failure remains unresolved and is outside this ADR-only change. Publication CI for this documentation revision is separate evidence and cannot resolve that historical failure.

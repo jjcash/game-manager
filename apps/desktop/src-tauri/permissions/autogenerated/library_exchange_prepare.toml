@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-library-exchange-prepare"
+description = "Enables the library_exchange_prepare command without any pre-configured scope."
+commands.allow = ["library_exchange_prepare"]
+
+[[permission]]
+identifier = "deny-library-exchange-prepare"
+description = "Denies the library_exchange_prepare command without any pre-configured scope."
+commands.deny = ["library_exchange_prepare"]

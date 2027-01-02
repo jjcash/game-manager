@@ -154,11 +154,11 @@ fn review(id: u32, path: PathBuf) -> BulkCandidate {
 
 // Match saved launch paths lexically and case-insensitively without probing
 // existing library files. This does not resolve hard links or reparse aliases.
-fn path_key(path: &str) -> String {
+pub(super) fn path_key(path: &str) -> String {
     path.to_lowercase()
 }
 
-async fn duplicates(
+pub(super) async fn duplicates(
     connection: &mut SqliteConnection,
     keys: &HashSet<String>,
 ) -> Result<HashSet<String>> {
